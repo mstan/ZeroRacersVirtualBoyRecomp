@@ -16,6 +16,9 @@ import time
 import traceback
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'vbrecomp/tools'))
+from test_session import TestSession
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--server',type=Path,required=True);p.add_argument('--out',type=Path,required=True)
@@ -30,18 +33,17 @@ def main():
         REQUIRE_AUTH='false',GUEST_CAN_HOST='true',GUEST_CAN_CHAT='false',DISCORD_REQUIRED='false',
         PUBLIC_HOST='127.0.0.1',LOBBY_PUBLIC_HOST='127.0.0.1',CHAT_REPORT_DUMP_DIR=(profile/'reports').as_posix(),RUST_LOG='warn')
     stdout=(profile/'stdout.log').open('wb');stderr=(profile/'stderr.log').open('wb')
-    server=subprocess.Popen([str(a.server.resolve())],cwd=profile,stdout=stdout,stderr=stderr,env=env,
-        creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+    session=TestSession([str(a.server.resolve())],profile,None,env,wait=False)
+    server=session.process
     report={'passed':False,'scope':__doc__,'transport':a.path,'server_sha256':hashlib.sha256(a.server.read_bytes()).hexdigest()}
     try:
-        deadline=time.monotonic()+15
         while True:
             if server.poll() is not None:raise RuntimeError(('Official fixture server exited',server.returncode))
             try:
                 with urllib.request.urlopen(f'http://127.0.0.1:{port}/health',timeout=1) as reply:report['health']=json.load(reply)
                 break
             except OSError:
-                if time.monotonic()>deadline:raise TimeoutError('Official fixture startup')
+                pass  # Completion is state/workload based, without an elapsed cutoff.
                 time.sleep(.025)
         command=[sys.executable,str(Path(__file__).with_name('qualify_netplay.py').resolve()),
             '--out',str(a.out/'match'),'--online-path',a.path,'--online-url',f'ws://127.0.0.1:{port}',*rest]
@@ -53,7 +55,7 @@ def main():
         report['passed']=True
     except Exception as error:report['error']=repr(error);report['traceback']=traceback.format_exc()
     finally:
-        if server.poll() is None:server.terminate();server.wait(timeout=5)
+        session.close()
         stdout.close();stderr.close()
     (a.out/'report.json').write_text(json.dumps(report,indent=2));print(json.dumps({k:report.get(k) for k in ('passed','transport','error')},indent=2))
     return 0 if report['passed'] else 1

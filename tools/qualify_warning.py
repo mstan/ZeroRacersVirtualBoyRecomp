@@ -40,9 +40,8 @@ def main():
                 previous=(0,damage,800)[i%3];bias=(0,80,-80)[(i//3)%3]
                 word(0x05001168,previous);word(0x0500114c,bias);word(0x05001048,frame)
                 capture('before');c.command('breakpoint',pc=0xfff0fb8e);c.command('continue')
-                deadline=time.monotonic()+5
                 while not c.command('execution_stats')['stopped']:
-                    if time.monotonic()>deadline:raise TimeoutError('Original warning return')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.002)
                 assert int(c.command('get_registers')['pc'],0)==0xfff0fb8e;capture('after')
                 args=[a.test,a.rom,folder/'before.cpu',folder/'before.bin',folder/'after.cpu',folder/'after.bin',

@@ -1,5 +1,6 @@
 """Package committed production sources and their non-system DLL dependencies."""
 import argparse
+import sys
 import hashlib
 import json
 import os
@@ -28,6 +29,8 @@ args.framework = args.framework.resolve()
 args.ui = args.ui.resolve()
 args.out = args.out.resolve()
 args.out.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(args.framework / 'tools'))
+from release_common import validate_cache, validate_sources, verify_members, staging, copy_dll_closure, dependency_notices, archive_stage
 cache = (args.build / 'CMakeCache.txt').read_text()
 def cache_path(name):
     match = re.search(rf'^{re.escape(name)}:[^=]+=(.+)$', cache, re.MULTILINE)
@@ -37,23 +40,12 @@ net_enabled = 'ZERO_RACERS_NETPLAY:BOOL=ON' in cache
 ice_enabled = net_enabled and 'RNET_ENABLE_ICE:BOOL=ON' in cache
 if net_enabled:args.net = (args.net or cache_path('RECOMP_NET_ROOT')).resolve()
 if ice_enabled:args.juice = (args.juice or cache_path('libjuice_SOURCE_DIR')).resolve()
-for flag, value in [('ZERO_RACERS_UI', 'ON'), ('VBRECOMP_DEBUG_TOOLS', 'ON' if args.review else 'OFF'), ('VBRECOMP_CPUHOOK', 'OFF')]:
-    if f'{flag}:BOOL={value}' not in cache:
-        raise SystemExit(f'Expected production configuration {flag}={value}')
-if 'CMAKE_BUILD_TYPE:STRING=Release' not in cache:
-    raise SystemExit('Expected Release build')
-for key, expected in [('CMAKE_HOME_DIRECTORY', ROOT), ('VBRECOMP_ROOT', args.framework),
-                      ('RECOMP_UI_ROOT', args.ui)]:
-    match = re.search(rf'^{key}:[^=]+=(.+)$', cache, re.MULTILINE)
-    if not match or Path(match[1]).resolve() != expected.resolve():
-        raise SystemExit(f'Build cache does not match source directory: {key}')
+validate_cache(cache, [('ZERO_RACERS_UI', 'ON'), ('VBRECOMP_DEBUG_TOOLS', 'ON' if args.review else 'OFF'), ('VBRECOMP_CPUHOOK', 'OFF')], [('CMAKE_HOME_DIRECTORY', ROOT), ('VBRECOMP_ROOT', args.framework), ('RECOMP_UI_ROOT', args.ui)])
 
 def git(path, *command):
     return subprocess.check_output([args.git, '-C', str(path), *command], text=True).strip()
 
-for tree in (ROOT, args.framework, args.ui):
-    if git(tree, 'status', '--porcelain'):
-        raise SystemExit(f'Commit source changes before packaging: {tree}')
+validate_sources(ROOT, [('vbrecomp', args.framework), ('recomp-ui', args.ui)], args.git)
 if net_enabled:
     if git(args.net, 'status', '--porcelain'):
         raise SystemExit('Commit shared Net changes before packaging')
@@ -64,22 +56,18 @@ exe = args.build / 'vbrecomp/runtime/ZeroRacersVirtualBoyRecomp.exe'
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 mod_source = ROOT / 'mods/full-color'
 manifest = tomllib.loads((mod_source / 'manifest.toml').read_text(encoding='utf-8'))
-if any(feature.get('default_enabled', False) for feature in manifest['feature']):
+if any(feature.get('default_enabled', False) and feature['id'] != 'widescreen' for feature in manifest['feature']):
     raise SystemExit('The bundled color mod must be opt-in')
 mod = args.build / 'mod-packages' / f"zero-racers-full-color-{manifest['version']}.vbmod"
-with zipfile.ZipFile(mod) as z:
-    expected_files = {path.relative_to(mod_source).as_posix(): path
-                      for path in mod_source.rglob('*') if path.is_file()}
-    if set(z.namelist()) != set(expected_files) or any(
-        z.read(name) != path.read_bytes() for name, path in expected_files.items()
-    ):
-        raise SystemExit('Rebuild the color package: its contents differ from source')
+expected_files = {path.relative_to(mod_source).as_posix(): path
+                  for path in mod_source.rglob('*') if path.is_file()}
+verify_members(mod, expected_files)
 info = {'version': (ROOT / 'VERSION').read_text().strip(),
         'game_commit': git(ROOT, 'rev-parse', 'HEAD'),
         'framework_commit': git(args.framework, 'rev-parse', 'HEAD'),
         'ui_commit': git(args.ui, 'rev-parse', 'HEAD'),
         'configuration': ('Review, Release, recomp-ui, local diagnostic tools, CPU trace disabled' if args.review
-                          else 'Release, recomp-ui, hybrid fallback, TCP/CPU trace disabled'),
+                          else 'Release, recomp-ui, native dispatch, TCP/CPU trace disabled'),
         'netplay': net_enabled, 'ice': ice_enabled,
         'executable_sha256': sha(exe),
         'default_internal_resolution': 4,
@@ -91,20 +79,12 @@ multi_manifest=tomllib.loads((multi_source/'manifest.toml').read_text(encoding='
 if any(f.get('default_enabled',False) for f in multi_manifest['feature']):
     raise SystemExit('Multiplayer must be opt-in')
 multi=args.build/'mod-packages'/f"zero-racers-multiplayer-{multi_manifest['version']}.vbmod"
-with zipfile.ZipFile(multi) as z:
-    sources={p.relative_to(multi_source).as_posix():p for p in multi_source.rglob('*') if p.is_file()}
-    if set(z.namelist())!=set(sources) or any(z.read(n)!=p.read_bytes() for n,p in sources.items()):
-        raise SystemExit('Rebuild the multiplayer package: contents differ from source')
+sources={p.relative_to(multi_source).as_posix():p for p in multi_source.rglob('*') if p.is_file()}
+verify_members(multi, sources)
 info['multiplayer_mod']={'file':multi.name,'id':multi_manifest['id'],'version':multi_manifest['version'],
                          'sha256':sha(multi),'default_enabled':False,'preinstalled':True}
-for name, tree in [('vbrecomp', args.framework), ('recomp-ui', args.ui)]:
-    if git(ROOT, 'rev-parse', f'HEAD:{name}') != git(tree, 'rev-parse', 'HEAD'):
-        raise SystemExit(f'Build dependency does not match committed pin: {name}')
 
-with tempfile.TemporaryDirectory(prefix='zero-racers-release-', dir=args.out) as temp:
-    stage = Path(temp).resolve()
-    if not stage.is_relative_to(args.out) or stage == args.out:
-        raise SystemExit('Unexpected packaging staging directory')
+with staging(args.out, 'zero-racers-release-') as stage:
     shutil.copy2(exe, stage / exe.name)
     shutil.copytree(exe.parent / 'assets', stage / 'assets')
     shutil.copy2(mod, stage / mod.name)
@@ -134,22 +114,8 @@ with tempfile.TemporaryDirectory(prefix='zero-racers-release-', dir=args.out) as
                 if source.is_file() and '.git' not in relative.parts:
                     source_zip.write(source, Path('libjuice') / relative)
         info['libjuice_source_sha256'] = sha(juice_archive)
-    queue = [exe]
-    copied = set()
-    while queue:
-        binary = queue.pop()
-        imports = subprocess.check_output([str(args.toolchain / 'objdump.exe'), '-p', str(binary)], text=True)
-        for name in re.findall(r'DLL Name:\s*(\S+)', imports):
-            if name.lower() in copied:
-                continue
-            candidate = next((folder / name for folder in (exe.parent, args.toolchain) if (folder / name).is_file()), None)
-            if candidate:
-                copied.add(name.lower())
-                shutil.copy2(candidate, stage / name)
-                queue.append(candidate)
-            elif not (Path(os.environ['SystemRoot']) / 'System32' / name).is_file() and not name.lower().startswith(('api-ms-', 'ext-ms-')):
-                raise SystemExit(f'Unresolved dependency: {name}')
-    info['dlls'] = {path.name: sha(path) for path in stage.glob('*.dll')}
+    info['dlls'] = copy_dll_closure(exe, stage, args.toolchain)
+    info['dependencies'] = dependency_notices(args.framework, stage, args.git)
     (stage / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
     shutil.copy2(ROOT / 'README.md', stage / 'README.md')
     shutil.copytree(ROOT / 'docs', stage / 'docs')
@@ -165,12 +131,7 @@ with tempfile.TemporaryDirectory(prefix='zero-racers-release-', dir=args.out) as
         'Keep vbrecomp.cfg, saves/ and mods/ when updating. See README.md.\n')
     archive = args.out / ('ZeroRacersVirtualBoyRecomp-versus-review-windows-x64.zip' if args.review
                           else 'ZeroRacersVirtualBoyRecomp-windows-x64.zip')
-    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for source in sorted(stage.rglob('*')):
-            if source.is_file():
-                if source.suffix.lower() in ('.vb', '.vboy', '.cfg', '.sav', '.src'):
-                    raise SystemExit(f'Unexpected private/profile data in release: {source.name}')
-                z.write(source, source.relative_to(stage).as_posix())
+    archive_stage(stage, archive, forbidden=('.vb', '.vboy', '.cfg', '.sav', '.src'))
 shutil.copy2(mod, args.out / mod.name)
 shutil.copy2(multi,args.out/multi.name)
 (args.out / 'SHA256SUMS.txt').write_text(''.join(

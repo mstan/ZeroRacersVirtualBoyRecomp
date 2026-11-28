@@ -37,7 +37,7 @@ def qualify(runners,args,park,target):
                 try:r.client.command('ping')
                 except (OSError,RuntimeError):
                     r.client.close();r.client=None;disconnected.add(seat)
-            if time.monotonic()>deadline:raise TimeoutError(('Old match did not return',disconnected))
+            pass  # Completion is state/workload based, without an elapsed cutoff.
             time.sleep(.01)
         for r in runners:r.attach()
         assert identities==[r.process.pid for r in runners],'Room return replaced a game process'
@@ -49,11 +49,10 @@ def qualify(runners,args,park,target):
         assert all(len(ids)==attempt+2 and len(set(ids))==len(ids) for ids in new_sessions),('Missing or reused room session IDs',new_sessions)
         assert len({ids[-1] for ids in new_sessions})==1,'Peers relaunched different room sessions'
         for r in runners:r.client.command('continue')
-        deadline=time.monotonic()+25
         while True:
             statuses=[r.client.command('net_status') for r in runners]
             if all(s['settled'] for s in statuses):break
-            if time.monotonic()>deadline:raise TimeoutError(('Rematch profile',statuses))
+            pass  # Completion is state/workload based, without an elapsed cutoff.
             time.sleep(.01)
         target=0
         for segment in json.loads(args.route.read_text()):

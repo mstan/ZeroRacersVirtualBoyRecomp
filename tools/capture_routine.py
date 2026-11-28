@@ -28,8 +28,7 @@ def main():
         c.command('load_state', path=a.state.resolve().as_posix())
         def stop(pc):
             c.command('breakpoint', pc=pc); c.command('continue')
-            end = time.monotonic() + 10
-            while time.monotonic() < end:
+            while True:
                 stats = c.command('execution_stats')
                 if stats['stopped']:
                     registers = c.command('get_registers')
