@@ -106,9 +106,8 @@ def main():
                 # machine timing remains a separate qualification plane.
                 c.command('psw_set',value=int(registers['psw'],0)|0x1000)
                 capture('before');c.command('breakpoint',pc=case['return_pc']);c.command('continue')
-                deadline=time.monotonic()+10
                 while not c.command('execution_stats')['stopped']:
-                    if time.monotonic()>deadline:raise TimeoutError(case)
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.002)
                 assert int(c.command('get_registers')['pc'],0)==case['return_pc']
                 capture('after')

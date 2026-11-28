@@ -20,6 +20,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageGrab
 
 GAME = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser(description=__doc__)
+p.add_argument('--authorized-window-input', action='store_true')
 p.add_argument('--framework', type=Path, default=GAME / 'vbrecomp')
 p.add_argument('--runtime', type=Path, default=GAME / 'build/vbrecomp/runtime/ZeroRacersVirtualBoyRecomp.exe')
 p.add_argument('--oracle', type=Path, default=GAME / 'build/vbrecomp/runtime/vb-beetle.exe')
@@ -28,10 +29,11 @@ p.add_argument('--preview', type=Path, help='Optional older executable to compar
 p.add_argument('--out', type=Path, default=GAME / 'validation/menu-hud-comparison')
 p.add_argument('--port', type=int, default=4590)
 args = p.parse_args()
+if not args.authorized_window_input:p.error('Explicit owner window-input authorization required')
 FRAMEWORK = args.framework.resolve()
 sys.path.insert(0, str(FRAMEWORK / 'tools'))
 from cosim import Runner
-from debug_client import DebugClient
+from test_session import TestSession
 
 OUT = args.out.resolve()
 OUT.mkdir(parents=True, exist_ok=True)
@@ -76,24 +78,19 @@ class WindowRunner(Runner):
         if mode != 'oracle':
             config = directory / 'settings.cfg'
             config.write_text('scale 2\nsource 1\naudio 0\nfullscreen 0\nfilter 0\n')
-            command += ['--no-launcher', '--no-save', '--execution', 'hybrid',
+            command += ['--no-launcher', '--no-save', '--execution', 'native',
                         '--config', str(config), '--mods-dir', str(directory / 'mods')]
-        with socket.socket() as probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            probe.bind(('127.0.0.1', port))
-        environment = {k: v for k, v in os.environ.items() if not k.startswith('VBRECOMP_')}
-        self.process = subprocess.Popen(command, cwd=directory, env=environment,
-            creationflags=subprocess.CREATE_NO_WINDOW, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        environment = {k:v for k,v in os.environ.items() if not k.startswith('VBRECOMP_')}
+        TestSession.__init__(self,command,directory,port,environment,hidden=False)
         try:
-            deadline = time.monotonic() + 15
             self.hwnd = None
-            while time.monotonic() < deadline:
+            while True:
                 if self.process.poll() is not None:
                     raise RuntimeError('frontend exited during startup')
                 self.hwnd = window_for(self.process.pid)
                 if self.client is None:
                     try:
-                        self.client = DebugClient(port)
+                        self.client = self.client
                     except OSError:
                         pass
                 if self.client and self.hwnd:

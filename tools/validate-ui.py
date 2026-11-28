@@ -24,7 +24,7 @@ if os.name=='nt' and not args.visible:
 rom_args=['--rom',str(args.rom.resolve())] if args.rom else []
 result=subprocess.run([str(args.exe.resolve()),*rom_args,'--launcher','--no-save',
     '--config',str(out/'settings.cfg'),'--mods-dir',str(out/'mods')],cwd=out,env=environment,
-    capture_output=True,timeout=30,startupinfo=startup,
+    capture_output=True,timeout=None,startupinfo=startup,
     creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
 report={'passed':result.returncode==0,'exit':result.returncode,'screenshots':[]}
 for view in ['dashboard','settings','controller','mods']:

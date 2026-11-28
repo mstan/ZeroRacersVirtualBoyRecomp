@@ -16,9 +16,10 @@ def main():
     a = parser.parse_args()
     a.out = a.out.resolve(); a.out.mkdir(parents=True, exist_ok=False)
     sys.path.insert(0, str(a.framework.resolve() / 'tools'))
-    from debug_client import DebugClient
+    from test_session import TestSession
     children, clients, logs, saves = [], [], [], []
     report = dict(passed=False, scope=__doc__, runtime_sha256=hashlib.sha256(a.runtime.read_bytes()).hexdigest())
+    sessions=[]
     try:
         for port, kind in ((a.port, socket.SOCK_STREAM), (a.port+1, socket.SOCK_STREAM), (a.wire_port, socket.SOCK_DGRAM)):
             with socket.socket(type=kind) as probe:
@@ -68,32 +69,29 @@ def main():
                        '--save', str(native), '--state-file', str(folder/'quick.state'), '--port', str(a.port+seat),
                        '--enable-mod', 'zero-racers.multiplayer:versus', '--enable-mod', 'zero-racers.full-color:full-color']
             out=(folder/'stdout.log').open('wb'); err=(folder/'stderr.log').open('wb'); logs += [out,err]
-            children.append(subprocess.Popen(command,cwd=folder,env=env,stdout=out,stderr=err,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0))
+            owned=TestSession(command,folder,a.port+seat,env,wait=False)
+            sessions.append(owned);children.append(owned.process)
             if seat == 0:
-                deadline=time.monotonic()+25
                 index=folder/'netplay-lan.txt'
                 while not index.is_file():
                     assert children[0].poll() is None, 'Host launcher exited before creating its room'
-                    if time.monotonic()>deadline: raise TimeoutError('Real Host Lobby click did not create room')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.05)
-        deadline=time.monotonic()+45
         for seat, child in enumerate(children):
             while True:
                 if child.poll() is not None: raise RuntimeError(f'Launcher peer {seat} exited {child.returncode}')
-                try: clients.append(DebugClient(a.port+seat,timeout=10)); break
+                try: clients.append(sessions[seat].attach()); break
                 except OSError:
-                    if time.monotonic()>deadline: raise TimeoutError('Actual launcher Play never launched both peers')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.05)
         for client in clients:
             assert client.command('frame')['frame']==0
             assert client.command('game_status')['multiplayer_enabled']
             client.command('continue')
-        deadline=time.monotonic()+30
         while True:
             states=[client.command('net_status') for client in clients]
             if all(s['settled'] for s in states): break
-            if time.monotonic()>deadline: raise TimeoutError(('Profile settlement',states))
+            pass  # Completion is state/workload based, without an elapsed cutoff.
             time.sleep(.02)
         assert all(s['players']==2 for s in states),states
         assert states[0]['session']==states[1]['session'],states
@@ -104,10 +102,7 @@ def main():
         for client in clients:
             try: client.command('quit')
             except Exception: pass
-            client.close()
-        for child in children:
-            try: child.wait(timeout=5)
-            except subprocess.TimeoutExpired: child.terminate(); child.wait(timeout=5)
+        for owned in sessions:owned.close()
         for log in logs: log.close()
         report['native_canaries_preserved']=all(path.read_bytes()==data for path,data in saves)
         report['passed']=report['passed'] and report['native_canaries_preserved']

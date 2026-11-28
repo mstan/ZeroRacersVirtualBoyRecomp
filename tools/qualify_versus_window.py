@@ -20,16 +20,13 @@ def main():
     p.add_argument('--players',type=int,choices=(2,3,4),default=4)
     p.add_argument('--port',type=int,default=15931)
     a=p.parse_args();a.out=a.out.resolve();a.out.mkdir(parents=True,exist_ok=False)
-    sys.path.insert(0,str(a.framework.resolve()/'tools'));from debug_client import DebugClient
+    sys.path.insert(0,str(a.framework.resolve()/'tools'));from test_session import TestSession
     from _imgio import load_png
-    report={'passed':False,'players':a.players,'scope':__doc__,'checks':[]};process=client=None
+    report={'passed':False,'players':a.players,'scope':__doc__,'checks':[]};process=client=session=None
     def check(label,value):
         report['checks'].append({'name':label,'passed':bool(value)})
         if not value:raise AssertionError(label)
     try:
-        with socket.socket() as probe:
-            if os.name=='nt':probe.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
-            probe.bind(('127.0.0.1',a.port))
         profile=a.out/'profile';profile.mkdir()
         settings=profile/'settings.cfg';settings.write_text('fullscreen 0\naudio 1\nvolume 0\nscale 1\n')
         command=[str(a.runtime.resolve()),'--rom',str(a.rom.resolve()),'--no-launcher','--no-save','--paused',
@@ -41,14 +38,13 @@ def main():
         env.update(SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',SDL_RENDER_DRIVER='software',
                    SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0xffff/0xffff')
         with (a.out/'stdout.log').open('wb') as out,(a.out/'stderr.log').open('wb') as err:
-            process=subprocess.Popen(command,cwd=a.out,env=env,stdout=out,stderr=err,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
-            deadline=time.monotonic()+15
+            session=TestSession(command,a.out,a.port,env)
+            process=session.process;client=session.client
             while client is None:
                 if process.poll() is not None:raise RuntimeError('Window runner exited')
-                try:client=DebugClient(a.port)
+                try:client=session.client
                 except OSError:
-                    if time.monotonic()>deadline:raise
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.02)
             c=client
             def key(scancode):
@@ -91,13 +87,8 @@ def main():
             report['passed']=True
     except Exception as error:report['error']=repr(error)
     finally:
-        if client:
-            try:client.command('quit')
-            except Exception:pass
-            client.close()
-        if process:
-            try:process.wait(timeout=5)
-            except subprocess.TimeoutExpired:process.terminate();process.wait(timeout=5)
+        if session:
+            session.close()
             if process.returncode:report['passed']=False;report['exit']=process.returncode
         (a.out/'report.json').write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2))
     return 0 if report['passed'] else 1

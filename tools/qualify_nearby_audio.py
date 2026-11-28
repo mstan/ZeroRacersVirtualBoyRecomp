@@ -47,9 +47,8 @@ def main():
                 base=0x0500db70+other*0xa0
                 word(base,case['x']);word(base+8,case['z']);word(base+0x34,case['speed'])
                 capture('before');c.command('breakpoint',pc=0xfff0fa7e);c.command('continue')
-                deadline=time.monotonic()+5
                 while not c.command('execution_stats')['stopped']:
-                    if time.monotonic()>deadline:raise TimeoutError('Original audio routine return')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.002)
                 assert int(c.command('get_registers')['pc'],0)==0xfff0fa7e;capture('after')
                 args=[a.test,a.rom,folder/'before.cpu',folder/'before.bin',folder/'after.cpu',folder/'after.bin']

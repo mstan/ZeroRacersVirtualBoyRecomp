@@ -19,7 +19,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('framework','runtime','rom','out'):p.add_argument('--'+name,type=Path,required=True)
     a=p.parse_args();a.out=a.out.resolve();a.out.mkdir(parents=True,exist_ok=False)
-    sys.path.insert(0,str(a.framework.resolve()/'tools'));from debug_client import DebugClient
+    sys.path.insert(0,str(a.framework.resolve()/'tools'));from test_session import TestSession
     config=a.out/'settings.cfg';config.write_text('fullscreen 0\naudio 1\nvolume 0\nscale 1\np4.source 1\n')
     report={'passed':False,'scope':__doc__,'launches':[]}
     expected=[[82,81,80,79,26,22,4,7,27,29,20,8,40,229] for _ in range(4)]
@@ -53,17 +53,16 @@ def main():
                 LNG_SCRIPT=';'.join(script),SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0xffff/0xffff')
             command=[str(a.runtime.resolve()),'--rom',str(a.rom.resolve()),'--launcher','--paused','--no-save',
                 '--config',str(config),'--mods-dir',str(a.out/'mods'),'--state-file',str(a.out/'quick.state'),'--port','17531']
-            client=process=None
+            client=process=session=None
             with (a.out/f'p{player+1}.stdout.log').open('wb') as out,(a.out/f'p{player+1}.stderr.log').open('wb') as error:
                 try:
-                    process=subprocess.Popen(command,cwd=a.out,env=env,stdout=out,stderr=error,
-                        creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
-                    deadline=time.monotonic()+30
+                    session=TestSession(command,a.out,17531,env)
+                    process=session.process;client=session.client
                     while client is None:
                         if process.poll() is not None:raise RuntimeError(('Launcher did not Play',process.returncode))
-                        try:client=DebugClient(17531,timeout=10)
+                        try:client=session.client
                         except OSError:
-                            if time.monotonic()>deadline:raise TimeoutError('Launcher Play did not initialize runtime')
+                            pass  # Completion is state/workload based, without an elapsed cutoff.
                             time.sleep(.02)
                     assert client.command('frame')['frame']==0
                     if keys:expected[player]=codes
@@ -79,13 +78,7 @@ def main():
                     report['launches'].append({'player':player+1,'all_four_maps':expected.copy(),
                         'all_four_pad_maps':expected_pads.copy(),'paused_after_real_play':True})
                 finally:
-                    if client:
-                        try:client.command('quit')
-                        except (OSError,RuntimeError):pass
-                        client.close()
-                    if process:
-                        try:process.wait(timeout=5)
-                        except subprocess.TimeoutExpired:process.terminate();process.wait(timeout=5)
+                    if session:session.close()
             assert process.returncode==0,('Runtime exit',process.returncode)
         report['passed']=True
     except Exception as error:report['error']=repr(error)

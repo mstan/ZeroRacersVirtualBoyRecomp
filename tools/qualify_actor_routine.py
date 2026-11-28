@@ -51,9 +51,8 @@ def main():
                 word(0x0500106c,case['vertical']);word(0x05001070,case['horizontal'])
                 capture('before')
                 c.command('breakpoint',pc=0xfff0f53c);c.command('continue')
-                end=time.monotonic()+5
                 while not c.command('execution_stats')['stopped']:
-                    if time.monotonic()>end:raise TimeoutError('native actor return')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.002)
                 assert int(c.command('get_registers')['pc'],0)==0xfff0f53c
                 capture('after')

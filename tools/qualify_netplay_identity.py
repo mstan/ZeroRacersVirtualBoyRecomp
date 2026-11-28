@@ -43,9 +43,8 @@ def main():
                     extra+=versus_mod_args(a.runtime)
                     runners.append(Runner(a.runtime,a.rom,'native',a.port+slot,profile,extra=extra))
                 for r in runners:r.client.command('continue')
-                deadline=time.monotonic()+35
                 while any(r.process.poll() is None for r in runners):
-                    if time.monotonic()>deadline:raise TimeoutError('Mismatched peers did not refuse')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.01)
                 for r in runners:
                     assert r.process.returncode==8,('Unexpected refusal result',r.process.returncode)

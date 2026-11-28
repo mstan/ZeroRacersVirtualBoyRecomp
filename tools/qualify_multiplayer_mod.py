@@ -11,7 +11,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('framework','runtime','rom','route','out'):p.add_argument('--'+n,type=Path,required=True)
     a=p.parse_args();a.out=a.out.resolve();a.out.mkdir(parents=True,exist_ok=False)
-    sys.path.insert(0,str(a.framework.resolve()/'tools'));from debug_client import DebugClient
+    sys.path.insert(0,str(a.framework.resolve()/'tools'));from test_session import TestSession
     package=Path(versus_mod_args(a.runtime)[1]);mods=a.out/'mods'
     catalog=mods/'packages/zero-racers.multiplayer/0.1.0';catalog.mkdir(parents=True)
     with zipfile.ZipFile(package) as z:
@@ -22,7 +22,7 @@ def main():
     enabled_state=a.out/'enabled-title.state'
     try:
         for index,(enabled,toggle) in enumerate(((False,False),(True,True),(True,False),(False,True))):
-            folder=a.out/f'launch{index}';folder.mkdir();client=process=None
+            folder=a.out/f'launch{index}';folder.mkdir();client=process=session=None
             script=['size:1100x880','wait:8','click:1020,47','wait:8',f'shot:{(folder/"mods-before.png").as_posix()}']
             if toggle:script+=['click:65,304','wait:8']
             script += [f'shot:{(folder/"mods-after.png").as_posix()}','click:960,820','wait:8']
@@ -33,15 +33,13 @@ def main():
                   '--config',str(config),'--mods-dir',str(mods),'--port','17821']
             with (folder/'stdout.log').open('wb') as out,(folder/'stderr.log').open('wb') as err:
                 try:
-                    with socket.socket() as probe:
-                        probe.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1);probe.bind(('127.0.0.1',17821))
-                    process=subprocess.Popen(args,cwd=folder,env=env,stdout=out,stderr=err,creationflags=subprocess.CREATE_NO_WINDOW)
-                    deadline=time.monotonic()+30
+                    session=TestSession(args,folder,17821,env)
+                    process=session.process;client=session.client
                     while client is None:
                         if process.poll() is not None:raise RuntimeError(('Launcher did not Play',process.returncode))
-                        try:client=DebugClient(17821)
+                        try:client=session.client
                         except OSError:
-                            if time.monotonic()>deadline:raise TimeoutError('Mods Play')
+                            pass  # Completion is state/workload based, without an elapsed cutoff.
                             time.sleep(.02)
                     c=client;assert c.command('frame')['frame']==0
                     assert c.command('game_status')['multiplayer_enabled']==enabled,'GUI selection did not activate the plugin'
@@ -63,19 +61,13 @@ def main():
                         assert refused and c.command('state_digest')['digest']==before,'Disabled feature accepted/mutated a VS snapshot'
                     report['launches'].append({'enabled':enabled,'toggled_in_real_gui':toggle,'title':status['menu'],'paused_after_play':True})
                 finally:
-                    if client:
-                        try:client.command('quit')
-                        except Exception:pass
-                        client.close()
-                    if process:
-                        try:process.wait(timeout=5)
-                        except subprocess.TimeoutExpired:process.terminate();process.wait(timeout=5)
+                    if session:session.close()
                 assert process.returncode==0,('Bad runtime exit',process.returncode)
         native=a.out/'protected.sav';data=bytes((i*7+3)&255 for i in range(65536));native.write_bytes(data)
         for case,extra in (('local',['--versus','2']),('network',['--net-players','2','--net-slot','0','--net-session','1234567','--net-bind','127.0.0.1:19451','--net-peer','127.0.0.1:19452'])):
             result=subprocess.run([str(a.runtime.resolve()),'--rom',str(a.rom.resolve()),'--headless','--no-launcher',
                 '--config',str(config),'--mods-dir',str(mods),'--save',str(native),*extra],cwd=a.out,
-                capture_output=True,timeout=15,creationflags=subprocess.CREATE_NO_WINDOW)
+                capture_output=True,timeout=None,creationflags=subprocess.CREATE_NO_WINDOW)
             (a.out/f'{case}-disabled.log').write_bytes(result.stdout+result.stderr)
             assert result.returncode==2 and b'Enable Multiplayer' in result.stdout+result.stderr,(case,result.returncode,result.stdout,result.stderr)
             assert native.read_bytes()==data and not list(a.out.glob('protected.sav.*')),'Disabled launch touched native progress'

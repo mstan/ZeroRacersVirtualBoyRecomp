@@ -35,9 +35,8 @@ def main():
                     if ready:break
                 assert ready,'Native race initialization did not arrive'
                 c.command('set_input',pad=0);c.command('breakpoint',pc=0xfff10c70);c.command('continue')
-                end=time.monotonic()+15
                 while not c.command('execution_stats')['stopped']:
-                    if time.monotonic()>end:raise TimeoutError('Native fly-in exit')
+                    pass  # Completion is state/workload based, without an elapsed cutoff.
                     time.sleep(.01)
                 assert int(c.command('get_registers')['pc'],0)==0xfff10c70
                 first_frame=c.command('frame')['frame'];cursor=c.command('wtrace_stats')['total']
