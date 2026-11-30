@@ -45,12 +45,8 @@ LaunchState configuration(unsigned players,unsigned course,const std::array<unsi
     return {players,course,selected,seed,uint32_t(vb_netplay_enabled()!=0),unsigned(vb_netplay_authority_seat())};
 }
 uint32_t word(const uint8_t* p){return p[0]|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24;}
-void strict_native(CPUState* cpu,uint32_t entry,uint32_t return_pc) {
-    vb_execution.mode=VB_EXEC_NATIVE;vb_dispatch_call(cpu,entry,return_pc);
-}
 ZrNativeCall selected_backend() {
-    return vb_execution.mode==VB_EXEC_INTERPRETER?nullptr:
-        vb_execution.mode==VB_EXEC_NATIVE?strict_native:vb_dispatch_call;
+    return vb_execution.mode==VB_EXEC_INTERPRETER?nullptr:vb_dispatch_call;
 }
 int option(int argc,char** argv,int* index,void*) {
     const char* argument=argv[*index];unsigned* target=nullptr;unsigned lo=0,hi=0,video_cache=1;

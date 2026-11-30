@@ -78,7 +78,7 @@ class WindowRunner(Runner):
         if mode != 'oracle':
             config = directory / 'settings.cfg'
             config.write_text('scale 2\nsource 1\naudio 0\nfullscreen 0\nfilter 0\n')
-            command += ['--no-launcher', '--no-save', '--execution', 'native',
+            command += ['--no-launcher', '--no-save',
                         '--config', str(config), '--mods-dir', str(directory / 'mods')]
         environment = {k:v for k,v in os.environ.items() if not k.startswith('VBRECOMP_')}
         TestSession.__init__(self,command,directory,port,environment,hidden=False)
