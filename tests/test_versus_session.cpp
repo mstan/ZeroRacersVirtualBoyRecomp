@@ -20,10 +20,7 @@ extern "C" void vb_stub_abort_simple(const char* reason,uint32_t pc){vb_stub_abo
 extern "C" void vb_fntrace_record(uint32_t,uint32_t){}
 namespace {
 #ifdef ZR_TEST_NATIVE
-void strict_native(CPUState* cpu,uint32_t entry,uint32_t return_pc) {
-    vb_execution.mode=VB_EXEC_NATIVE;vb_dispatch_call(cpu,entry,return_pc);
-}
-constexpr ZrNativeCall native=strict_native;
+constexpr ZrNativeCall native=vb_dispatch_call;
 #else
 constexpr ZrNativeCall native=nullptr;
 #endif

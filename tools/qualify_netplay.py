@@ -61,8 +61,10 @@ def main():
                 (self.directory/'settings.cfg').write_text('fullscreen 0\naudio 1\nvolume 0\nscale 1\n')
                 environment.update(SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',SDL_RENDER_DRIVER='software',
                     SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0xffff/0xffff')
-            if mode=='hybrid':
-                args[args.index('--execution')+1]='native'
+            # The runtime has no native-only mode; generated code with the
+            # counted interpreter fallback is the hybrid default.
+            if mode=='native':
+                args[args.index('--execution')+1]='hybrid'
             TestSession.__init__(self,args,self.directory,port,environment,wait=False)
         def attach(self):
             TestSession.attach(self)
