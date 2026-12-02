@@ -1,5 +1,7 @@
 # Zero Racers wireframe color mod
 
+Build, packaging and runtime diagnostics live in the shared engine. This document retains title data formats and historical coverage. See the [shared build guide](https://github.com/mstan/vbrecomp/blob/master/docs/TITLE_BUILD.md); input routes remain under `tests/`.
+
 The experimental full-color mod uses cool silver for the tunnel, blue/yellow/
 green/coral for the four normal machine models, additional NPC colors, and
 restrained HUD/menu colors. Mod **0.2.1** also makes repair lanes and their
@@ -22,14 +24,6 @@ leave color **off** until you enable it. Existing mod
 preferences are preserved when updating.
 
 For a developer preview:
-
-Build this branch with `tools/build.ps1`; the normal build also creates
-`build/mod-packages/zero-racers-full-color-0.2.1.vbmod`. The renderer requires the
-new executable on this branch; the original 0.0.1 release cannot activate it.
-
-```powershell
-python .\tools\play-color.py
-```
 
 The helper installs the package, enables **Wireframe color** and opens recomp-ui
 using a separate `build/color-profile-0.2.1` for settings, saves and mod selections.
@@ -129,12 +123,6 @@ VRAM, native images, visible masks and intensities match with color off/on.
 The package has no tunnel-tone option and remains off by default.
 
 To reproduce the original menu/driving route with your cartridge:
-
-```powershell
-python .\tools\color-capture.py --out .\validation\color-off --route .\tests\color-route.json --port 4692 --package .\build\mod-packages\zero-racers-full-color-0.2.1.vbmod
-python .\tools\color-capture.py --out .\validation\color-on --route .\tests\color-route.json --port 4692 --package .\build\mod-packages\zero-racers-full-color-0.2.1.vbmod --enabled
-python .\tools\validate-color.py .\validation\color-off .\validation\color-on
-```
 
 Captures are private owner-ROM data under ignored `validation/`. The commands own
 and close their runtime instances. `tools/color-materials.py` rebuilds the source

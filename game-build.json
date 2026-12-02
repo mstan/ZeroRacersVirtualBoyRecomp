@@ -1,5 +1,78 @@
 {
   "module": "zero_racers",
-  "ui_option": "ZERO_RACERS_UI",
-  "sha256": "47421cd82dfd414d042d2f7f9db51e657d414d4ddfa46887efb544029fa11ce7"
+  "id": "zero-racers",
+  "title": "Zero Racers Recompiled",
+  "executable": "ZeroRacersVirtualBoyRecomp",
+  "sha256": "47421cd82dfd414d042d2f7f9db51e657d414d4ddfa46887efb544029fa11ce7",
+  "crc32": "0x71553796",
+  "region": "Japan / USA",
+  "players": 4,
+  "internal_scale": 4,
+  "cover": "assets/boxart.tga",
+  "netplay": true,
+  "sources": [
+    "src/zero_racers_color.cpp",
+    "src/zero_racers_host.cpp",
+    "src/zero_racers_video.cpp"
+  ],
+  "identity_sources": [
+    "src/material_colors.h",
+    "src/zero_racers_routine.h",
+    "src/zero_racers_actor.h",
+    "src/zero_racers_bus.h",
+    "src/zero_racers_world.h",
+    "src/zero_racers_camera.h",
+    "src/zero_racers_session.h",
+    "src/zero_racers_font.h",
+    "src/zero_racers_video.h",
+    "src/zero_racers_menu.h",
+    "src/zero_racers_audio.h",
+    "src/zero_racers_warning.h"
+  ],
+  "libraries": [
+    {
+      "name": "zero-racers-routine",
+      "sources": [
+        "src/zero_racers_routine.cpp",
+        "src/zero_racers_actor.cpp",
+        "src/zero_racers_bus.cpp",
+        "src/zero_racers_world.cpp",
+        "src/zero_racers_camera.cpp",
+        "src/zero_racers_session.cpp",
+        "src/zero_racers_font.cpp",
+        "src/zero_racers_menu.cpp",
+        "src/zero_racers_audio.cpp",
+        "src/zero_racers_warning.cpp"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "name": "zero-racers-material-colors",
+      "sources": ["tests/material_colors_test.cpp"]
+    },
+    {
+      "name": "zero-racers-routine",
+      "sources": ["tests/test_native_routine.cpp"],
+      "runtime_sources": ["v810_interpreter.c", "v810_extended.c", "interrupts.c", "vb_crc32.c"],
+      "libraries": ["zero-racers-routine"],
+      "register": false
+    },
+    {
+      "name": "zero-racers-session",
+      "sources": ["tests/test_versus_session.cpp"],
+      "runtime_sources": ["v810_interpreter.c", "v810_extended.c", "interrupts.c", "vb_crc32.c", "png_write.c"],
+      "libraries": ["zero-racers-routine"],
+      "register": false
+    },
+    {
+      "name": "zero-racers-session-native",
+      "sources": ["tests/test_versus_session.cpp"],
+      "runtime_sources": ["v810_interpreter.c", "v810_extended.c", "interrupts.c", "vb_crc32.c", "png_write.c"],
+      "libraries": ["zero-racers-routine"],
+      "definitions": ["ZR_TEST_NATIVE=1"],
+      "generated": true,
+      "register": false
+    }
+  ]
 }
