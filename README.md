@@ -46,6 +46,11 @@ Face buttons, shoulders and Start/Select have ready-to-use defaults.
 L/R, Enter is Start, and Right Shift is Select. Hold Tab for turbo.
 
 Use **Configure** to remap controls and **Settings** for display and audio.
+The shared **Display** feature in Mods offers Single eye, Stacked, Red/cyan
+anaglyph and Side by side. Single eye is the default; anaglyph uses
+red-left/cyan-right glasses. Stock single-eye, stacked and side-by-side views
+can use the GPU raster at the selected internal scale. Color and anaglyph
+composition retain their native presentation paths.
 Press **Escape** to open settings during play. Close the game normally to save.
 
 **F7** opens the save-state browser: choose one of twelve thumbnail slots,
@@ -89,7 +94,8 @@ The optional color mod is enabled.*
 For remote play, create or join a room through **Netplay** in the launcher.
 LAN and Direct IP use the local network; online rooms use the shared lobby
 and host ICE transport. Every computer controls one racer and shows that
-racer's full view. Use identical game builds, ROMs and enabled mod contents.
+racer's full view. Use identical game builds and ROMs. The guest adopts the
+host's enabled mods for the room; a missing dependency must be installed first.
 There is no mixed couch/online mode, spectator mode or joining a running race.
 
 Start opens a live race menu; the other racers keep moving. Select in that
@@ -124,30 +130,35 @@ matches this revision:
 See [the October 2026 coverage record](docs/COVERAGE-20261018.md) for the
 tested gameplay, native/fallback results, reproduction commands and limits.
 
-## For developers
+## Build from source
 
-You need Windows 10/11 x64, Git, Python 3.11+ on PATH, MSYS2, and the supported
-ROM. Install the build tools in an MSYS2 terminal:
-
-```sh
-pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-make mingw-w64-x86_64-SDL2
-```
-
-Then clone and build from PowerShell:
+Install Python 3.11+, CMake, Ninja, a C/C++ compiler and SDL2 development files.
+Use native MinGW tools from PowerShell on Windows. Linux and macOS use the same
+engine driver; see [the shared build guide](https://github.com/mstan/vbrecomp/blob/master/docs/TITLE_BUILD.md).
 
 ```powershell
 git clone --recurse-submodules https://github.com/mstan/ZeroRacersVirtualBoyRecomp.git
 Set-Location ZeroRacersVirtualBoyRecomp
-.\tools\build.ps1 -Rom 'C:\Games\zero_racers.vb'
-.\build\vbrecomp\runtime\ZeroRacersVirtualBoyRecomp.exe --launcher --rom 'C:\Games\zero_racers.vb'
+python vbrecomp/tools/build_game.py --game-root . --rom 'C:/Games/zero_racers.vb'
+.\build-quick\vbrecomp\runtime\ZeroRacersVirtualBoyRecomp.exe --rom 'C:/Games/zero_racers.vb'
 ```
 
-For an existing clone, run `git submodule update --init --recursive` first.
-The build script handles code generation and compilation. It expects MSYS2 at
-`C:\msys64`; use `-Toolchain` or `-Python` for custom installation paths.
+The quick HLE player profile is the default. It verifies the original cartridge,
+generates code inside the selected build tree and reuses unchanged inputs.
+`--development` enables developer controls and rings; player builds omit both.
+`--profile release` selects the optimized player profile. The engine owns
+compiler policy, the shared cache, mod staging and packaging.
 
-Add `-Build build-release -Production` to build the player version. To try the
-color mod after a regular build, run `python tools/play-color.py`.
+```powershell
+python vbrecomp/tools/package_game.py --game-root . --rom 'C:/Games/zero_racers.vb' --version VERSION --out dist
+```
+
+Replace `VERSION` with an unused release version before running the packager.
+
+`CMakeLists.txt` is one engine call. Identity, hook source groups, the netplay
+capability and existing test targets are declared in `game-build.json`. The VS
+gameplay bodies remain in `src/`; shared hosting, transport and mod adoption
+live in the engine. Route and coverage data remain under `tests/`.
 
 ## License
 
